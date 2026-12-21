@@ -10,3 +10,15 @@
 - Added `src/domain/allergens.ts` (synonym normalization keeping `peanut` and `tree_nut` separate) and upgraded `src/db/dataset-adapter.ts` with Zod schemas and rejected-row reporting (`parseRawDataset`, `parseDatasetWithReport`).
 - Added idempotent batch-upsert seeding in `src/db/seed.ts` (reports rejected rows without aborting valid rows) and Vitest suite `tests/dataset-validation.test.ts` (8/8 passing).
 - `npm run typecheck`, `npm test`, and `GET /api/health` (unconfigured DB) passed; live `db:migrate` and `db:seed` skipped (`DATABASE_URL` unset).
+
+## Prompt 3 (Auth, Profile & Eval Token)
+- Added `src/domain/errors.ts` and `src/domain/auth.ts` (`bcryptjs` password hashing, SHA-256 hashed opaque session/bearer tokens, Zod validation, `signup`, `login`, `logout`, `authenticateToken`, `getProfile`, `updateProfile`, `createEvalToken` with rupees→paise conversion).
+- Added `src/app/api/_lib/auth.ts` (`requireAuth`, `extractToken`, `handleApiError`) and routes: `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET|PATCH /api/profile`, and `POST /api/eval/token`.
+- Added `tests/auth.test.ts` (5 tests: signup/login/logout & hashing, invalid credentials & duplicate email, missing/invalid/expired tokens, profile Zod validation, eval token & per-user isolation).
+- `npm run typecheck` and `npm test` passed (2 test files, 13/13 tests).
+
+## Prompt 4 (Domain Services & Guardrails)
+- Added `src/domain/pricing.ts` (₹30 delivery fee, 5% GST, ₹2,000 high-budget gate) and `src/domain/eta.ts` (`prepTimeMin + distance-based travel`).
+- Added `src/domain/guardrails.ts` (allergen block incl. missing-allergen=unsafe, veg/Jain/eggetarian/nonveg, `Asia/Kolkata` openHours incl. overnight, availability).
+- Added `src/domain/catalog.ts`, `src/domain/cart.ts`, and `src/domain/orders.ts` (single-restaurant cart, 5-min SHA-256 confirmation, atomic single-use `placeOrder`, timestamp lifecycle, cancel).
+- Added `tests/domain-commerce.test.ts` (11 tests); `npm run typecheck` and `npm test` passed (3 files, 24/24 tests).
