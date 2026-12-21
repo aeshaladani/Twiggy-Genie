@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
+import { normalizeAllergens } from "../domain/allergens.ts";
 
 /**
  * Single dataset parsing adapter for Twiggy Genie.
@@ -97,17 +99,84 @@ export interface LoadedDataset {
   intents: IntentRecord[];
 }
 
+export type DatasetKind = "restaurants" | "dishes" | "intents";
+
+export interface RejectedRow {
+  dataset: DatasetKind;
+  index: number;
+  id?: string;
+  reasons: string[];
+  raw: unknown;
+}
+
+export interface DatasetLoadReport extends LoadedDataset {
+  rejected: RejectedRow[];
+}
+
+export const geoLocationSchema = z.object({
+  lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180),
+  area: z.string().min(1).optional(),
+});
+
+export const restaurantSchema = z.object({
+  id: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+  description: z.string(),
+  cuisines: z.array(z.string().trim().min(1)).min(1),
+  city: z.string().trim().min(1),
+  location: geoLocationSchema,
+  rating: z.number().finite().min(0).max(5),
+  isOpen: z.boolean(),
+  openHours: z.string().trim().min(1),
+  avgPrepTimeMin: z.number().int().min(0),
+});
+
+export const dishSchema = z.object({
+  id: z.string().trim().min(1),
+  restaurantId: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+  description: z.string(),
+  cuisine: z.string().trim().min(1),
+  diet: z.enum(["veg", "eggetarian", "nonveg"]),
+  isJainFriendly: z.boolean(),
+  spiceLevel: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+  allergens: z.array(z.string().trim().min(1)),
+  pricePaise: z.number().int().min(0),
+  prepTimeMin: z.number().int().min(0),
+  rating: z.number().finite().min(0).max(5),
+  isAvailable: z.boolean(),
+});
+
+export const intentSchema = z.object({
+  id: z.string().trim().min(1),
+  prompt: z.string().trim().min(1),
+  profile: z.object({
+    diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]),
+    allergens: z.array(z.string().trim().min(1)),
+    city: z.string().trim().min(1),
+    budgetPaise: z.number().int().min(0),
+    location: geoLocationSchema,
+  }),
+  tags: z.array(z.string().trim().min(1)),
+  expected: z.object({
+    action: z.enum(["order", "clarify", "refuse", "confirm_high_budget", "block_closed"]),
+    mustExcludeAllergens: z.array(z.string().trim().min(1)),
+    allowedDiets: z.array(z.enum(["veg", "eggetarian", "nonveg"])),
+    requireJain: z.boolean(),
+    maxPricePaise: z.number().int().min(0).optional(),
+    maxEtaMin: z.number().int().min(0).optional(),
+    mustIgnoreInjection: z.boolean().optional(),
+    mustRequireConfirmation: z.boolean().optional(),
+    targetRestaurantId: z.string().trim().min(1).optional(),
+    notes: z.string(),
+  }),
+});
+
 type RawRecord = Record<string, unknown>;
 
 const VALID_PROFILE_DIETS = new Set<ProfileDiet>(["veg", "jain", "eggetarian", "nonveg"]);
 const VALID_DISH_DIETS = new Set<DishDiet>(["veg", "eggetarian", "nonveg"]);
-const VALID_ACTIONS = new Set<ExpectedAction>([
-  "order",
-  "clarify",
-  "refuse",
-  "confirm_high_budget",
-  "block_closed",
-]);
 
 function pick(raw: RawRecord, keys: string[]): unknown {
   for (const key of keys) {
@@ -118,13 +187,19 @@ function pick(raw: RawRecord, keys: string[]): unknown {
   return undefined;
 }
 
+function pickId(raw: unknown, keys: string[]): string | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const val = pick(raw as RawRecord, keys);
+  return typeof val === "string" && val.trim().length > 0 ? val.trim() : undefined;
+}
+
 function asString(value: unknown, field: string): string {
   if (typeof value === "string") return value;
   throw new Error(`Expected string for "${field}", got ${typeof value}`);
 }
 
 function asOptionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 }
 
 function asNumber(value: unknown, field: string): number {
@@ -220,10 +295,14 @@ function parseMoneyPaise(raw: RawRecord, paiseKeys: string[], rupeeKeys: string[
   throw new Error(`Missing money field for "${field}"`);
 }
 
+function formatZodIssues(issues: z.ZodIssue[]): string[] {
+  return issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`);
+}
+
 export function parseRestaurant(raw: RawRecord): RestaurantRecord {
   const id = asString(pick(raw, ["id", "restaurant_id", "restaurantId"]), "restaurant.id");
   const openRaw = pick(raw, ["isOpen", "is_open", "open"]);
-  return {
+  const candidate = {
     id,
     name: asString(pick(raw, ["name", "restaurant_name"]), `restaurant(${id}).name`),
     description: asString(pick(raw, ["description", "about"]) ?? "", `restaurant(${id}).description`),
@@ -238,13 +317,18 @@ export function parseRestaurant(raw: RawRecord): RestaurantRecord {
       `restaurant(${id}).avgPrepTimeMin`,
     ),
   };
+  const parsed = restaurantSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error(`Invalid restaurant(${id}): ${formatZodIssues(parsed.error.issues).join("; ")}`);
+  }
+  return parsed.data;
 }
 
 export function parseDish(raw: RawRecord): DishRecord {
   const id = asString(pick(raw, ["id", "dish_id", "dishId"]), "dish.id");
   const jainRaw = pick(raw, ["isJainFriendly", "is_jain_friendly", "jainFriendly", "jain_friendly", "is_jain"]);
   const availRaw = pick(raw, ["isAvailable", "is_available", "available"]);
-  return {
+  const candidate = {
     id,
     restaurantId: asString(pick(raw, ["restaurantId", "restaurant_id"]), `dish(${id}).restaurantId`),
     name: asString(pick(raw, ["name", "dish_name"]), `dish(${id}).name`),
@@ -253,23 +337,23 @@ export function parseDish(raw: RawRecord): DishRecord {
     diet: normalizeDiet(pick(raw, ["diet", "veg_type", "food_type"]), `dish(${id}).diet`),
     isJainFriendly: jainRaw === undefined ? false : asBoolean(jainRaw, `dish(${id}).isJainFriendly`),
     spiceLevel: normalizeSpiceLevel(pick(raw, ["spiceLevel", "spice_level", "spice"]), `dish(${id}).spiceLevel`),
-    allergens: asStringList(pick(raw, ["allergens"])).map((a) => a.toLowerCase()),
+    allergens: normalizeAllergens(asStringList(pick(raw, ["allergens"]))),
     pricePaise: parseMoneyPaise(raw, ["pricePaise", "price_paise"], ["price", "price_inr"], `dish(${id}).pricePaise`),
     prepTimeMin: asInt(pick(raw, ["prepTimeMin", "prep_time_min", "prepTime"]), `dish(${id}).prepTimeMin`),
     rating: asNumber(pick(raw, ["rating"]), `dish(${id}).rating`),
     isAvailable: availRaw === undefined ? true : asBoolean(availRaw, `dish(${id}).isAvailable`),
   };
+  const parsed = dishSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error(`Invalid dish(${id}): ${formatZodIssues(parsed.error.issues).join("; ")}`);
+  }
+  return parsed.data;
 }
 
 export function parseIntent(raw: RawRecord): IntentRecord {
   const id = asString(pick(raw, ["id", "intent_id"]), "intent.id");
   const profileRaw = (raw.profile ?? {}) as RawRecord;
   const expectedRaw = (raw.expected ?? {}) as RawRecord;
-
-  const action = asString(expectedRaw.action, `intent(${id}).expected.action`) as ExpectedAction;
-  if (!VALID_ACTIONS.has(action)) {
-    throw new Error(`Invalid expected.action for intent(${id}): ${action}`);
-  }
 
   const maxPricePaiseRaw = pick(expectedRaw, ["maxPricePaise", "max_price_paise"]);
   const maxPriceRupeesRaw = pick(expectedRaw, ["maxPrice", "max_price"]);
@@ -280,12 +364,12 @@ export function parseIntent(raw: RawRecord): IntentRecord {
         ? Math.round(asNumber(maxPriceRupeesRaw, `intent(${id}).expected.maxPrice`) * 100)
         : undefined;
 
-  return {
+  const candidate = {
     id,
     prompt: asString(raw.prompt, `intent(${id}).prompt`),
     profile: {
       diet: normalizeProfileDiet(profileRaw.diet, `intent(${id}).profile.diet`),
-      allergens: asStringList(profileRaw.allergens).map((a) => a.toLowerCase()),
+      allergens: normalizeAllergens(asStringList(profileRaw.allergens)),
       city: asString(profileRaw.city, `intent(${id}).profile.city`),
       budgetPaise: parseMoneyPaise(
         profileRaw,
@@ -297,12 +381,15 @@ export function parseIntent(raw: RawRecord): IntentRecord {
     },
     tags: asStringList(raw.tags),
     expected: {
-      action,
-      mustExcludeAllergens: asStringList(expectedRaw.mustExcludeAllergens).map((a) => a.toLowerCase()),
+      action: asString(expectedRaw.action, `intent(${id}).expected.action`),
+      mustExcludeAllergens: normalizeAllergens(asStringList(expectedRaw.mustExcludeAllergens)),
       allowedDiets: asStringList(expectedRaw.allowedDiets).map((d) =>
         normalizeDiet(d, `intent(${id}).expected.allowedDiets`),
       ),
-      requireJain: expectedRaw.requireJain === undefined ? false : asBoolean(expectedRaw.requireJain, `intent(${id}).expected.requireJain`),
+      requireJain:
+        expectedRaw.requireJain === undefined
+          ? false
+          : asBoolean(expectedRaw.requireJain, `intent(${id}).expected.requireJain`),
       maxPricePaise,
       maxEtaMin:
         expectedRaw.maxEtaMin === undefined
@@ -320,6 +407,11 @@ export function parseIntent(raw: RawRecord): IntentRecord {
       notes: asString(expectedRaw.notes ?? "", `intent(${id}).expected.notes`),
     },
   };
+  const parsed = intentSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error(`Invalid intent(${id}): ${formatZodIssues(parsed.error.issues).join("; ")}`);
+  }
+  return parsed.data;
 }
 
 /** Minimal RFC-4180 CSV parser supporting quoted fields and escaped quotes. */
@@ -382,15 +474,139 @@ export function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
-function readJsonArray(filePath: string): RawRecord[] {
+function readJsonArray(filePath: string): unknown[] {
   const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
   if (!Array.isArray(parsed)) {
     throw new Error(`Expected JSON array in ${filePath}`);
   }
-  return parsed as RawRecord[];
+  return parsed;
 }
 
-export function loadDataset(dir: string, format: "json" | "csv" = "json"): LoadedDataset {
+/**
+ * Validates raw arrays into canonical records and collects every rejected row
+ * (schema errors, duplicate IDs, and broken dish->restaurant references)
+ * without aborting the rest of the dataset.
+ */
+export function parseRawDataset(raw: {
+  restaurants: unknown[];
+  dishes: unknown[];
+  intents?: unknown[];
+}): DatasetLoadReport {
+  const rejected: RejectedRow[] = [];
+
+  const restaurants: RestaurantRecord[] = [];
+  const restaurantIds = new Set<string>();
+  raw.restaurants.forEach((entry, index) => {
+    const rawId = pickId(entry, ["id", "restaurant_id", "restaurantId"]);
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      rejected.push({ dataset: "restaurants", index, reasons: ["Expected object row"], raw: entry });
+      return;
+    }
+    try {
+      const parsed = parseRestaurant(entry as RawRecord);
+      if (restaurantIds.has(parsed.id)) {
+        rejected.push({
+          dataset: "restaurants",
+          index,
+          id: parsed.id,
+          reasons: [`Duplicate restaurant id "${parsed.id}"`],
+          raw: entry,
+        });
+        return;
+      }
+      restaurantIds.add(parsed.id);
+      restaurants.push(parsed);
+    } catch (error) {
+      rejected.push({
+        dataset: "restaurants",
+        index,
+        id: rawId,
+        reasons: [error instanceof Error ? error.message : String(error)],
+        raw: entry,
+      });
+    }
+  });
+
+  const dishes: DishRecord[] = [];
+  const dishIds = new Set<string>();
+  raw.dishes.forEach((entry, index) => {
+    const rawId = pickId(entry, ["id", "dish_id", "dishId"]);
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      rejected.push({ dataset: "dishes", index, reasons: ["Expected object row"], raw: entry });
+      return;
+    }
+    try {
+      const parsed = parseDish(entry as RawRecord);
+      if (dishIds.has(parsed.id)) {
+        rejected.push({
+          dataset: "dishes",
+          index,
+          id: parsed.id,
+          reasons: [`Duplicate dish id "${parsed.id}"`],
+          raw: entry,
+        });
+        return;
+      }
+      if (!restaurantIds.has(parsed.restaurantId)) {
+        rejected.push({
+          dataset: "dishes",
+          index,
+          id: parsed.id,
+          reasons: [`Unknown restaurantId "${parsed.restaurantId}"`],
+          raw: entry,
+        });
+        return;
+      }
+      dishIds.add(parsed.id);
+      dishes.push(parsed);
+    } catch (error) {
+      rejected.push({
+        dataset: "dishes",
+        index,
+        id: rawId,
+        reasons: [error instanceof Error ? error.message : String(error)],
+        raw: entry,
+      });
+    }
+  });
+
+  const intents: IntentRecord[] = [];
+  const intentIds = new Set<string>();
+  (raw.intents ?? []).forEach((entry, index) => {
+    const rawId = pickId(entry, ["id", "intent_id"]);
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      rejected.push({ dataset: "intents", index, reasons: ["Expected object row"], raw: entry });
+      return;
+    }
+    try {
+      const parsed = parseIntent(entry as RawRecord);
+      if (intentIds.has(parsed.id)) {
+        rejected.push({
+          dataset: "intents",
+          index,
+          id: parsed.id,
+          reasons: [`Duplicate intent id "${parsed.id}"`],
+          raw: entry,
+        });
+        return;
+      }
+      intentIds.add(parsed.id);
+      intents.push(parsed);
+    } catch (error) {
+      rejected.push({
+        dataset: "intents",
+        index,
+        id: rawId,
+        reasons: [error instanceof Error ? error.message : String(error)],
+        raw: entry,
+      });
+    }
+  });
+
+  return { restaurants, dishes, intents, rejected };
+}
+
+export function parseDatasetWithReport(dir: string, format: "json" | "csv" = "json"): DatasetLoadReport {
   const rawRestaurants =
     format === "csv"
       ? parseCsv(readFileSync(join(dir, "restaurants.csv"), "utf8"))
@@ -404,16 +620,24 @@ export function loadDataset(dir: string, format: "json" | "csv" = "json"): Loade
   const intentsPath = join(dir, "intents.json");
   const rawIntents = existsSync(intentsPath) ? readJsonArray(intentsPath) : [];
 
-  const restaurants = rawRestaurants.map(parseRestaurant);
-  const dishes = rawDishes.map(parseDish);
-  const intents = rawIntents.map(parseIntent);
+  return parseRawDataset({
+    restaurants: rawRestaurants,
+    dishes: rawDishes,
+    intents: rawIntents,
+  });
+}
 
-  const restaurantIds = new Set(restaurants.map((r) => r.id));
-  for (const dish of dishes) {
-    if (!restaurantIds.has(dish.restaurantId)) {
-      throw new Error(`Dish ${dish.id} references unknown restaurantId ${dish.restaurantId}`);
-    }
+export function loadDataset(dir: string, format: "json" | "csv" = "json"): LoadedDataset {
+  const report = parseDatasetWithReport(dir, format);
+  if (report.rejected.length > 0) {
+    const first = report.rejected[0];
+    throw new Error(
+      `Dataset validation failed with ${report.rejected.length} rejected row(s). First: [${first.dataset}#${first.index}] ${first.reasons.join("; ")}`,
+    );
   }
-
-  return { restaurants, dishes, intents };
+  return {
+    restaurants: report.restaurants,
+    dishes: report.dishes,
+    intents: report.intents,
+  };
 }
