@@ -1,1 +1,55 @@
-# Twiggy-Genie
+# Twiggy Genie
+
+AI-native food ordering over MCP (Model Context Protocol), built with Next.js App Router, TypeScript, Neon Postgres + Drizzle, Zod, and `@modelcontextprotocol/server` v2.
+
+## Getting a Test Bearer Token
+
+```bash
+curl -X POST http://localhost:3000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+Response:
+```json
+{ "token": "<bearer-token>" }
+```
+
+## MCP Endpoint (`/mcp`)
+
+- Transport: **Streamable HTTP (stateless)**
+- Auth: `Authorization: Bearer <token>`
+- Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
+
+### MCP Inspector Setup
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+1. Select **Streamable HTTP** transport.
+2. URL: `http://localhost:3000/mcp`
+3. Add header: `Authorization: Bearer <token>`
+4. Click **Connect** and run **List Tools**.
+
+### Cursor Setup
+
+Add to `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+## Smoke Test
+
+```bash
+BASE_URL=http://localhost:3000 npx tsx scripts/mcp-smoke.ts
+```

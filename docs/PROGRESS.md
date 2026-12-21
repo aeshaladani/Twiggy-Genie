@@ -22,3 +22,9 @@
 - Added `src/domain/guardrails.ts` (allergen block incl. missing-allergen=unsafe, veg/Jain/eggetarian/nonveg, `Asia/Kolkata` openHours incl. overnight, availability).
 - Added `src/domain/catalog.ts`, `src/domain/cart.ts`, and `src/domain/orders.ts` (single-restaurant cart, 5-min SHA-256 confirmation, atomic single-use `placeOrder`, timestamp lifecycle, cancel).
 - Added `tests/domain-commerce.test.ts` (11 tests); `npm run typecheck` and `npm test` passed (3 files, 24/24 tests).
+
+## Prompt 5 (MCP Server)
+- Installed `@modelcontextprotocol/server` v2.6.0 (upgraded `zod` to `^4.2.0`) and built stateless Streamable HTTP `/mcp` (`src/mcp/server.ts`, `src/app/mcp/route.ts`).
+- Exposed all 8 authenticated tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) calling `src/domain` only, with untrusted text sanitization and 401 Bearer auth.
+- Added `scripts/mcp-smoke.ts` and documented `/api/eval/token`, MCP Inspector, and Cursor setup in `README.md`.
+- Added `tests/mcp.test.ts` (3 tests); `npm run typecheck` and `npm test` passed (4 files, 27/27 tests).
