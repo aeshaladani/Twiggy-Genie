@@ -2,6 +2,23 @@
 
 AI-native food ordering over MCP (Model Context Protocol), built with Next.js App Router, TypeScript, Neon Postgres + Drizzle, Zod, and `@modelcontextprotocol/server` v2.
 
+## Local Setup & Environment Variables
+
+1. Copy `.env.example` to `.env.local`:
+   - `DATABASE_URL` / `DATABASE_URL_UNPOOLED`: Neon Postgres connection strings.
+   - `GOOGLE_GENERATIVE_AI_API_KEY`: Server-side Gemini API key for Twiggy Genie (`/api/chat`).
+   - `GENIE_MODEL`: Optional model override (default: `gemini-2.5-flash`).
+   - `DATASET_DIR`: Dataset directory (default: `data/mock`).
+2. Run migrations and seed:
+   ```bash
+   npm run db:migrate && npm run db:seed
+   ```
+3. Start the app:
+   ```bash
+   npm run dev
+   ```
+   Open `http://localhost:3000` to sign up/sign in and chat with Twiggy Genie.
+
 ## Getting a Test Bearer Token
 
 ```bash

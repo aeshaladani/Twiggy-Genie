@@ -28,3 +28,9 @@
 - Exposed all 8 authenticated tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) calling `src/domain` only, with untrusted text sanitization and 401 Bearer auth.
 - Added `scripts/mcp-smoke.ts` and documented `/api/eval/token`, MCP Inspector, and Cursor setup in `README.md`.
 - Added `tests/mcp.test.ts` (3 tests); `npm run typecheck` and `npm test` passed (4 files, 27/27 tests).
+
+## Prompt 6 (Genie Agent & Chat UI)
+- Installed `ai`, `@ai-sdk/google`, `@ai-sdk/react`, and `@modelcontextprotocol/sdk`; built `src/agent/` (`prompt.ts`, `mcp-client.ts`, `conversations.ts`, `genie.ts`) connecting to `/mcp` with the user's verified bearer token.
+- Added authenticated streaming `POST|GET /api/chat` (`src/app/api/chat/route.ts`) with per-user conversation persistence and ownership checks.
+- Added minimal responsive auth + Genie chat UI (`src/app/_components/GenieChat.tsx`, `src/app/page.tsx`), updated `.env.example` and `README.md`.
+- Added `tests/agent.test.ts` (5 tests); `npm run typecheck` and `npm test` passed (5 files, 32/32 tests).
