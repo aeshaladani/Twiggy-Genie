@@ -11,6 +11,10 @@ interface UserProfile {
   defaultBudgetPaise: number;
 }
 
+export function stripMarkdownMarkers(text: string): string {
+  return text.replaceAll("**", "").replaceAll(/(^|\s)\*([^\s*])/g, "$1$2").replaceAll(/([^\s*])\*(\s|$|[.,!?:;])/g, "$1$2");
+}
+
 export function GenieChat() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -198,10 +202,11 @@ export function GenieChat() {
           </p>
         )}
         {messages.map((m) => {
-          const text = m.parts
+          const rawText = m.parts
             .filter((p): p is { type: "text"; text: string } => p.type === "text")
             .map((p) => p.text)
             .join("");
+          const text = m.role === "assistant" ? stripMarkdownMarkers(rawText) : rawText;
           return (
             <div key={m.id} style={m.role === "user" ? styles.userMsg : styles.genieMsg}>
               <strong style={styles.roleLabel}>{m.role === "user" ? "You" : "Genie"}</strong>

@@ -408,7 +408,7 @@ describe("catalog, cart, confirmation, and concurrency", () => {
 
   it("enforces expiry, single-use, cart modification, ownership, and ₹2,000 high-budget gate", async () => {
     const store = createInMemoryOrderStore();
-    const profile = makeProfile({ diet: "veg", allergens: ["peanut"] });
+    const profile = makeProfile({ diet: "veg", allergens: ["peanut"], defaultBudgetPaise: 400000 });
     const otherProfile = makeProfile({ diet: "veg", allergens: ["peanut"] });
 
     await addToCart(store, profile, { dishId: "dish-veg", quantity: 1 }, OPEN_NOW);

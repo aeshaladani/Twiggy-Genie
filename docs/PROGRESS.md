@@ -50,3 +50,9 @@
 - Updated `.env.example` (`EVAL_BASE_URL`) and `README.md` with Vercel environment variables, separate migration/seed steps, and post-deploy smoke tests.
 - Verified live local `npm run start` against Neon: `GET /api/health` (`db.status: "connected"`) and `scripts/mcp-smoke.ts` (401 auth, eval token, 8 tools, allergen block, preview/place/track/cancel) passed.
 - `GOOGLE_GENERATIVE_AI_API_KEY` is unset, so live Gemini chat and `--live` evals remain unexecuted.
+
+## Conversation Fixes (Formatting, Quantity, Budget, Context)
+- Added `mode: "add" | "set"` to `addToCart` (`src/domain/cart.ts`, `src/mcp/server.ts`) so "update quantity to N" sets exact quantity instead of incrementing.
+- Enforced `profile.defaultBudgetPaise` on final payable (`subtotal + ₹30 + 5% GST`) in `validateLiveCartForOrder` (`src/domain/orders.ts`) so `preview_order` and `place_order` block over-budget carts in code.
+- Updated `src/agent/prompt.ts` (plain-text formatting without `**`/`*`, `mode='set'`, constraint retention across turns) and `src/app/_components/GenieChat.tsx` (`stripMarkdownMarkers`).
+- Added `tests/regressions.test.ts` (4 tests); `npm run typecheck`, `npm test` (7 files, 43/43 tests), and `npm run build` passed.

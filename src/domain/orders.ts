@@ -310,6 +310,15 @@ async function validateLiveCartForOrder(
   }
 
   const pricing = calculateOrderPricing(items);
+  if (profile.defaultBudgetPaise > 0 && pricing.totalPaise > profile.defaultBudgetPaise) {
+    const totalRs = (pricing.totalPaise / 100).toFixed(2);
+    const budgetRs = (profile.defaultBudgetPaise / 100).toFixed(2);
+    throw new DomainError(
+      "BUDGET_EXCEEDED",
+      `Final payable ₹${totalRs} (including delivery fee and GST) exceeds your budget of ₹${budgetRs}. Please reduce quantities or remove items.`,
+      422,
+    );
+  }
   const maxPrep = items.reduce((acc, i) => Math.max(acc, i.prepTimeMin), 0);
   const etaMin = calculateEtaMin(
     maxPrep,

@@ -156,10 +156,12 @@ export function createTwiggyMcpServer(deps: McpToolDeps): McpServer {
   server.registerTool(
     "add_to_cart",
     {
-      description: "Add a dish to the user's cart. Enforces allergen, diet, availability, and open-restaurant rules.",
+      description:
+        "Add or update a dish in the user's cart. Use mode='set' to set an exact quantity (e.g. 'update quantity to 10'); use mode='add' (default) to increment.",
       inputSchema: z.object({
         dishId: z.string().trim().min(1),
         quantity: z.number().int().min(1).max(20),
+        mode: z.enum(["add", "set"]).optional(),
         replaceCartIfDifferentRestaurant: z.boolean().optional(),
       }),
     },

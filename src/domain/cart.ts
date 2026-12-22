@@ -75,6 +75,7 @@ export function createDrizzleCartStore(db: Db, catalogStore: CatalogStore): Cart
 export const addToCartSchema = z.object({
   dishId: z.string().trim().min(1),
   quantity: z.number().int().min(1).max(20),
+  mode: z.enum(["add", "set"]).default("add"),
   replaceCartIfDifferentRestaurant: z.boolean().default(false),
 });
 
@@ -223,7 +224,10 @@ export async function addToCart(
   }
 
   const existing = existingItems.find((i) => i.dishId === dish.id && cart.restaurantId === restaurant.id);
-  const nextQty = Math.min(20, (existing?.quantity ?? 0) + input.quantity);
+  const nextQty =
+    input.mode === "set"
+      ? input.quantity
+      : Math.min(20, (existing?.quantity ?? 0) + input.quantity);
   await store.upsertCartItem(cart.id, dish.id, nextQty);
 
   return viewCart(store, profile, now);
