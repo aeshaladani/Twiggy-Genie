@@ -40,3 +40,8 @@
 - Added JSON + Markdown report generation (`evals/reports/latest.{json,md}`) marking unavailable token/cost metrics honestly and excluding secrets.
 - Updated `README.md` with offline/live eval instructions and added `tests/evals.test.ts` (7 tests).
 - `npm run typecheck` and `npm test` passed (6 files, 39/39 tests).
+
+## Integration Review
+- Verified `npm run typecheck`, `npm test` (6 files, 39/39 tests), `npm run eval` (offline-mock: 26/26 passed, 0 safety violations), and `npm run build` (Next.js 16.5.3 production build).
+- Verified Neon Postgres migrations (`drizzle/0000_narrow_rhino.sql`) and idempotent double-seeding (`10 restaurants, 100 dishes` from `data/mock`).
+- Live `--live` eval skipped (`GOOGLE_GENERATIVE_AI_API_KEY` not configured in `.env.local`).
