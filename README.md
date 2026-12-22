@@ -82,3 +82,23 @@ BASE_URL=http://localhost:3000 npx tsx scripts/mcp-smoke.ts
   npm run eval -- --live
   ```
 - Reports are written to `evals/reports/latest.json` and `evals/reports/latest.md`. Safety violations are reported separately from task failures, and unavailable metrics (such as token usage/cost when not provided) are marked `unavailable`.
+
+## Vercel Deployment
+
+1. **Database setup (run once, separate from app startup)**:
+   ```bash
+   npm run db:migrate
+   npm run db:seed
+   ```
+2. **Configure Vercel Environment Variables** (Project Settings → Environment Variables):
+   - `DATABASE_URL` (Neon pooled connection string)
+   - `DATABASE_URL_UNPOOLED` (Neon direct connection string)
+   - `GOOGLE_GENERATIVE_AI_API_KEY` (server-side Gemini key)
+   - `GENIE_MODEL` (optional, default `gemini-2.5-flash`)
+   - `DATASET_DIR` (`data/mock` or `data` when official dataset arrives)
+   - `NEXT_PUBLIC_APP_URL` (`https://<your-app>.vercel.app`)
+   - `EVAL_BASE_URL` (`https://<your-app>.vercel.app`, for remote evals)
+3. **Deploy**: Connect the repository to Vercel (`next build` / `next start` with stateless `/mcp` Streamable HTTP and Neon HTTP serverless driver).
+4. **Post-deployment smoke tests**:
+   - `curl https://<your-app>.vercel.app/api/health` → expect `200` with `db.status: "connected"`.
+   - `BASE_URL=https://<your-app>.vercel.app npx tsx scripts/mcp-smoke.ts` → verifies 401 auth, `/api/eval/token`, all 8 MCP tools, allergen block, confirmation flow, and order cancel.

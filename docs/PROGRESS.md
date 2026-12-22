@@ -45,3 +45,8 @@
 - Verified `npm run typecheck`, `npm test` (6 files, 39/39 tests), `npm run eval` (offline-mock: 26/26 passed, 0 safety violations), and `npm run build` (Next.js 16.5.3 production build).
 - Verified Neon Postgres migrations (`drizzle/0000_narrow_rhino.sql`) and idempotent double-seeding (`10 restaurants, 100 dishes` from `data/mock`).
 - Live `--live` eval skipped (`GOOGLE_GENERATIVE_AI_API_KEY` not configured in `.env.local`).
+
+## Deployment Preparation
+- Updated `.env.example` (`EVAL_BASE_URL`) and `README.md` with Vercel environment variables, separate migration/seed steps, and post-deploy smoke tests.
+- Verified live local `npm run start` against Neon: `GET /api/health` (`db.status: "connected"`) and `scripts/mcp-smoke.ts` (401 auth, eval token, 8 tools, allergen block, preview/place/track/cancel) passed.
+- `GOOGLE_GENERATIVE_AI_API_KEY` is unset, so live Gemini chat and `--live` evals remain unexecuted.
