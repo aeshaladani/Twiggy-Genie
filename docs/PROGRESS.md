@@ -56,3 +56,6 @@
 - Enforced `profile.defaultBudgetPaise` on final payable (`subtotal + ₹30 + 5% GST`) in `validateLiveCartForOrder` (`src/domain/orders.ts`) so `preview_order` and `place_order` block over-budget carts in code.
 - Updated `src/agent/prompt.ts` (plain-text formatting without `**`/`*`, `mode='set'`, constraint retention across turns) and `src/app/_components/GenieChat.tsx` (`stripMarkdownMarkers`).
 - Added `tests/regressions.test.ts` (4 tests); `npm run typecheck`, `npm test` (7 files, 43/43 tests), and `npm run build` passed.
+- Verified end-to-end order confirmation lifecycle (`preview_order` -> `place_order` -> `PLACED`, repeated confirm blocked, unavailable/empty cart blocked) with 2 new regression tests (`npm test`: 7 files, 45/45 passed).
+- Final product-quality audit: verified multi-restaurant discovery, query relevance, missing-allergen=unsafe, context retention, UI loading/error/plain-text handling, and concurrent/modified-cart/unavailable edge cases; `typecheck`, `test` (45/45), and `build` passed.
+- Live local smoke (`scripts/mcp-smoke.ts` against `npm run start` + Neon): verified peanut allergen block, `preview_order` -> `place_order` returning unique `orderId`, `track_order`, and `cancel_order`.

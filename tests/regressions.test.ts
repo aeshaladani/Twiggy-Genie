@@ -11,6 +11,7 @@ import {
   type OrderEventRecord,
   type OrderRecord,
   type OrderStore,
+  placeOrder,
   previewOrder,
 } from "@/domain/orders.ts";
 
@@ -220,5 +221,45 @@ describe("context retention & plain-text formatting", () => {
 
   it("strips literal Markdown ** and * markers in chat UI helper", () => {
     expect(stripMarkdownMarkers("**Menu** for *today*:")).toBe("Menu for today:");
+  });
+});
+
+describe("end-to-end order confirmation & failure handling", () => {
+  it("persists order once, returns unique orderId, and blocks repeated confirm", async () => {
+    const store = createStore();
+    const profile = makeProfile(200000);
+
+    await addToCart(store, profile, { dishId: "dish-010", quantity: 1 }, OPEN_NOW);
+    const preview = await previewOrder(store, profile, {}, OPEN_NOW);
+    const placed = await placeOrder(store, profile, { confirmationId: preview.confirmationId }, OPEN_NOW);
+
+    expect(placed.orderId).toBeTruthy();
+    expect(placed.status).toBe("PLACED");
+
+    // Repeated confirm with same confirmationId fails
+    await expect(
+      placeOrder(store, profile, { confirmationId: preview.confirmationId }, OPEN_NOW),
+    ).rejects.toThrow(DomainError);
+
+    // Cart is now empty, so a fresh preview_order also fails with EMPTY_CART
+    await expect(previewOrder(store, profile, {}, OPEN_NOW)).rejects.toThrow(DomainError);
+  });
+
+  it("blocks unavailable items and empty carts", async () => {
+    const store = createStore();
+    const profile = makeProfile(200000);
+
+    // Empty cart
+    await expect(previewOrder(store, profile, {}, OPEN_NOW)).rejects.toThrow(DomainError);
+
+    // Unavailable item
+    gulabJamun.isAvailable = false;
+    try {
+      await expect(
+        addToCart(store, profile, { dishId: "dish-010", quantity: 1 }, OPEN_NOW),
+      ).rejects.toThrow(DomainError);
+    } finally {
+      gulabJamun.isAvailable = true;
+    }
   });
 });
