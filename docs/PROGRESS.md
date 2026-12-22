@@ -34,3 +34,9 @@
 - Added authenticated streaming `POST|GET /api/chat` (`src/app/api/chat/route.ts`) with per-user conversation persistence and ownership checks.
 - Added minimal responsive auth + Genie chat UI (`src/app/_components/GenieChat.tsx`, `src/app/page.tsx`), updated `.env.example` and `README.md`.
 - Added `tests/agent.test.ts` (5 tests); `npm run typecheck` and `npm test` passed (5 files, 32/32 tests).
+
+## Prompt 7 (Evaluation Framework)
+- Added `evals/` (`types.ts`, `dataset.ts` with 26 synthetic/mock multi-turn intents, `scorer.ts` with separate safety-violation classification, `runner.ts` supporting `offline-mock` and `live-mcp` modes) and `npm run eval`.
+- Added JSON + Markdown report generation (`evals/reports/latest.{json,md}`) marking unavailable token/cost metrics honestly and excluding secrets.
+- Updated `README.md` with offline/live eval instructions and added `tests/evals.test.ts` (7 tests).
+- `npm run typecheck` and `npm test` passed (6 files, 39/39 tests).

@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
-    "data:mock": "node scripts/make-mock-data.ts"
+    "data:mock": "node scripts/make-mock-data.ts",
+    "eval": "tsx evals/runner.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",

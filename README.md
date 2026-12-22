@@ -70,3 +70,15 @@ Add to `.cursor/mcp.json`:
 ```bash
 BASE_URL=http://localhost:3000 npx tsx scripts/mcp-smoke.ts
 ```
+
+## Evaluations
+
+- **Offline mock eval** (no paid LLM calls):
+  ```bash
+  npm run eval
+  ```
+- **Live MCP + Gemini eval** (requires `DATABASE_URL`, `GOOGLE_GENERATIVE_AI_API_KEY`, and running server at `EVAL_BASE_URL` default `http://localhost:3000`):
+  ```bash
+  npm run eval -- --live
+  ```
+- Reports are written to `evals/reports/latest.json` and `evals/reports/latest.md`. Safety violations are reported separately from task failures, and unavailable metrics (such as token usage/cost when not provided) are marked `unavailable`.
